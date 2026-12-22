@@ -7,13 +7,15 @@ set -eu
 
 id=kbs
 domain=eldavoo
-execDir=/data/adb/modules/$id
-dataDir=$execDir/data/keybox
-TMPDIR=$execDir/run/keybox
+execDir=${KBS_EXEC_DIR:-/data/adb/modules/$id}
+dataDir=${KEYBOX_DATA_DIR:-$execDir/data/keybox}
+TMPDIR=${KEYBOX_RUN_DIR:-$execDir/run/keybox}
 
 url=${KEYBOX_URL:-https://www.davidepalma.it/pib/keybox.xml}
-target=${KEYBOX_TARGET:-/data/adb/tricky_store/keybox.xml}
 intervalSeconds=${KEYBOX_INTERVAL_SECONDS:-10800}
+forceReplace=${KEYBOX_FORCE_REPLACE:-0}
+once=0
+case "${KEYBOX_ONCE:-0}" in 1|true|yes) once=1 ;; esac
 
 stateDir=$dataDir/state
 stateFile=$stateDir/keybox.last_modified
@@ -23,11 +25,16 @@ logKeepCount=${KBS_LOG_KEEP_COUNT:-5}
 logRotateScript=$execDir/rotate-log.sh
 headFile=$TMPDIR/keybox.head
 
+for arg in "$@"; do
+  [ "$arg" = "--once" ] && once=1
+done
+
 mkdir -p "$TMPDIR" "$dataDir/logs" "$stateDir"
 export id domain execDir dataDir TMPDIR
 
 . "$execDir/setup-busybox.sh"
 . "$execDir/boottime-sleep.sh" 2>/dev/null || :
+. "$execDir/common.sh"
 . "$execDir/acquire-lock.sh"
 
 command -v boottime_sleep_interval >/dev/null 2>&1 || boottime_sleep_interval() {
@@ -44,7 +51,7 @@ rotate_log_if_needed() {
 }
 
 cleanup_tmp() {
-  rm -f "$headFile" "$TMPDIR/keybox.body.tmp" 2>/dev/null || :
+  rm -f "$headFile" "$TMPDIR/keybox.body.tmp."* "$TMPDIR/.keybox-leaf.pem."* "$TMPDIR/.keybox-leaf.der."* 2>/dev/null || :
 }
 
 exxit() {
@@ -123,46 +130,73 @@ file_hash() {
   cksum "$1" | awk '{print $1":"$2}'
 }
 
-replace_target() {
-  # $1: new file, $2: target
-  local newFile=$1
-  local dst=$2
-  local mode=644
-  local owner=0
-  local group=0
-  local context=
+# Apply a validated downloaded keybox to every active target (unless the
+# existing target has a later expiry, to avoid downgrading RKP keyboxes).
+apply_downloaded_keybox() {
+  local src=$1 lm=$2
+  local targets target kind now existing_expiry new_expiry new_expiry_text
+  local updated=0 kept=0 any=0
 
-  if [ -f "$dst" ]; then
-    mode=$(stat -c '%a' "$dst" 2>/dev/null || echo 644)
-    owner=$(stat -c '%u' "$dst" 2>/dev/null || echo 0)
-    group=$(stat -c '%g' "$dst" 2>/dev/null || echo 0)
-    context=$(ls -Zd "$dst" 2>/dev/null | awk '{print $1}')
+  targets=$(resolve_keybox_targets)
+  if [ -z "$targets" ]; then
+    log "no active keybox target"
+    return 0
   fi
 
-  mv -f "$newFile" "$dst" || return 1
+  new_expiry=$KEYBOX_LEAF_EXPIRY
+  new_expiry_text=$KEYBOX_LEAF_NOT_AFTER
+  while IFS= read -r target; do
+    [ -n "$target" ] || continue
+    any=1
+    kind=$(classify_keybox_target "$target")
 
-  chown "$owner:$group" "$dst" 2>/dev/null || :
-  chmod "$mode" "$dst" 2>/dev/null || :
+    if [ -f "$target" ] && [ "$forceReplace" != 1 ]; then
+      if validate_keybox_file "$target" "$TMPDIR"; then
+        existing_expiry=$KEYBOX_LEAF_EXPIRY
+        if [ "$existing_expiry" -gt "$new_expiry" ]; then
+          log "kept $target (existing expires $KEYBOX_LEAF_NOT_AFTER, new expires $new_expiry_text)"
+          kept=1
+          continue
+        fi
+      fi
+    fi
 
-  if [ -n "$context" ]; then
-    chcon "$context" "$dst" 2>/dev/null || /system/bin/restorecon "$dst" 2>/dev/null || restorecon "$dst" 2>/dev/null || :
+    if apply_keybox_target "$src" "$target" "$kind"; then
+      log "updated $target (kind=$kind, expires=$new_expiry_text)"
+      updated=1
+      if [ "$kind" = omk-data ] || [ "$kind" = omk-module ]; then
+        restart_omk_keymint
+      fi
+    else
+      log "failed replacing $target"
+    fi
+  done <<EOF
+$targets
+EOF
+
+  if [ "$updated" = 0 ] && [ "$kept" = 0 ] && [ "$any" = 1 ]; then
+    # Target resolution produced paths but none existed and none updated;
+    # leave the state untouched so the next cycle retries.
+    return 1
+  fi
+
+  if [ -n "$lm" ]; then
+    printf '%s\n' "$lm" > "$stateFile"
   else
-    /system/bin/restorecon "$dst" 2>/dev/null || restorecon "$dst" 2>/dev/null || :
+    : > "$stateFile"
   fi
-
   return 0
 }
 
 sync_keybox() {
-  local targetDir=${target%/*}
-  local lm=
-  local oldLm=
-  local status=
-  local tmpBody=
-  local oldHash=
-  local newHash=
+  local lm= oldLm= status= tmpBody=
+  local targets target missing=0
 
-  [ -d "$targetDir" ] || return 0
+  targets=$(resolve_keybox_targets)
+  [ -n "$targets" ] || {
+    log "no active keybox target"
+    return 0
+  }
 
   if ! head_request; then
     if [ -n "$HEAD_TOOL" ]; then
@@ -195,48 +229,58 @@ sync_keybox() {
     *)
       log "HEAD returned status $status"
       return 0
-    ;;
+      ;;
   esac
 
   lm=$(last_modified)
   oldLm=$(cat "$stateFile" 2>/dev/null || :)
 
-  if [ -n "$lm" ] && [ -n "$oldLm" ] && [ "$lm" = "$oldLm" ]; then
+  # If one of the targets disappeared, download again even if Last-Modified
+  # has not changed.
+  while IFS= read -r target; do
+    [ -n "$target" ] || continue
+    [ -f "$target" ] || missing=1
+  done <<EOF
+$targets
+EOF
+
+  if [ "$missing" = 0 ] && [ "${KEYBOX_FORCE_REPLACE:-0}" != 1 ] && [ -n "$lm" ] && [ -n "$oldLm" ] && [ "$lm" = "$oldLm" ]; then
     return 0
   fi
 
-  tmpBody="$targetDir/.keybox.xml.tmp.$$"
+  tmpBody="$TMPDIR/keybox.body.tmp.$$"
   if ! download_file "$tmpBody" || [ ! -s "$tmpBody" ]; then
     rm -f "$tmpBody" 2>/dev/null || :
     log "download failed"
     return 0
   fi
 
-  if [ -z "$lm" ] && [ -f "$target" ]; then
-    oldHash=$(file_hash "$target" 2>/dev/null || :)
-    newHash=$(file_hash "$tmpBody" 2>/dev/null || :)
-    if [ -n "$oldHash" ] && [ "$oldHash" = "$newHash" ]; then
-      rm -f "$tmpBody" 2>/dev/null || :
-      return 0
-    fi
+  # Validate the downloaded keybox before touching any target.
+  if ! validate_keybox_file "$tmpBody" "$TMPDIR"; then
+    log "downloaded keybox rejected: $KEYBOX_VALID_REASON"
+    rm -f "$tmpBody" 2>/dev/null || :
+    return 0
+  fi
+  log "downloaded keybox OK (expires $KEYBOX_LEAF_NOT_AFTER, ttl $(format_ttl "$KEYBOX_LEAF_EXPIRY"), certs=$KEYBOX_CERT_COUNT)"
+  if [ "$KEYBOX_LEAF_EXPIRY" -le $(( $(date +%s) + 86400 )) ]; then
+    log "warning: downloaded keybox expires in less than 24h ($KEYBOX_LEAF_NOT_AFTER)"
   fi
 
-  if replace_target "$tmpBody" "$target"; then
-    if [ -n "$lm" ]; then
-      printf '%s\n' "$lm" > "$stateFile"
-    else
-      : > "$stateFile"
-    fi
-    log "updated $target"
+  if apply_downloaded_keybox "$tmpBody" "$lm"; then
+    rm -f "$tmpBody" 2>/dev/null || :
+    log "keybox sync complete"
   else
     rm -f "$tmpBody" 2>/dev/null || :
-    log "failed replacing $target"
+    log "keybox sync failed"
   fi
 }
 
 # one immediate check, then periodic checks every 3 hours (default)
 rotate_log_if_needed
 sync_keybox
+if [ "$once" = 1 ]; then
+  exit 0
+fi
 while :; do
   boottime_sleep_interval "$intervalSeconds"
   rotate_log_if_needed

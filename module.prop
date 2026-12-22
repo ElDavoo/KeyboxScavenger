@@ -1,9 +1,9 @@
 id=kbs
 domain=eldavoo
 name=Keybox Scavenger
-version=v2026.05.14
-versionCode=202605140
+version=v2026.12.22
+versionCode=202612220
 author=ElDavoo
-description=Automatically downloads keybox.xml from my server and runs Play Integrity Fork's action.sh .
-updateJson=https://raw.githubusercontent.com/ElDavoo/KeyboxScavenger/main/module.json
+description=Automatically downloads and validates RKP keyboxes for OhMyKeymint/TrickyStore and refreshes/syncs Play Integrity fingerprints.
+updateJson=https://raw.githubusercontent.com/ElDavoo/KeyboxScavenger/dev/module.json
 banner=https://repository-images.githubusercontent.com/1213838454/00fef3de-b7a0-4777-910a-2eb06326c3ab

@@ -87,7 +87,7 @@ set_dl
 
 
 commit=$(echo "$*" | sed -E 's/%.*%|-c|--changelog|-f|--force|-n|--non-interactive| //g')
-: ${commit:=main}
+: ${commit:=dev}
 
 tarball=https://github.com/ElDavoo/$repo/archive/${commit}.tar.gz
 
