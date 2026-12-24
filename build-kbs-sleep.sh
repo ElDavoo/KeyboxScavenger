@@ -61,7 +61,7 @@ build_one() {
 
   "$TOOLCHAIN/$cc" \
     -O2 -ffunction-sections -fdata-sections -fno-ident \
-    -Wl,--gc-sections \
+    -Wl,--gc-sections -s \
     -static \
     -o "$out" "$SRC" 2>/dev/null || static_ok=false
 
@@ -69,7 +69,7 @@ build_one() {
     echo "[$abi] static link failed, building dynamic fallback" >&2
     "$TOOLCHAIN/$cc" \
       -O2 -ffunction-sections -fdata-sections -fno-ident \
-      -Wl,--gc-sections \
+      -Wl,--gc-sections -s \
       -o "$out" "$SRC"
   fi
 
