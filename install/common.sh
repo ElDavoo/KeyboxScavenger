@@ -1,6 +1,12 @@
 # Shared helpers for Keybox Scavenger daemons.
 # Sourced by kbsd.sh and pifd.sh; assumes $execDir, $TMPDIR and $id are set.
 
+# Magisk's busybox printf (1.36.1.1) exits 1 even on success, which silently
+# kills the daemons under "set -e". Prefer the system one.
+if [ -x /system/bin/printf ]; then
+  printf() { /system/bin/printf "$@"; }
+fi
+
 # Convert a UTC timestamp understood by date -d (e.g. "2026-12-05" or
 # "2026-12-22 19:45:47") to Unix epoch seconds. Prints the epoch on success.
 date_to_epoch() {
