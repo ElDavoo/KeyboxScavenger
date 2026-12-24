@@ -76,21 +76,15 @@ unset f bin_dir busybox_dir magisk_busybox
 
 get_prop() { sed -n "s|^$1=||p" ${2:-$srcDir/module.prop}; }
 
-set_perms() {
-  local owner=${2:-0}
-  local perms=0644
-  local target=
-  target=$(readlink -f $1)
-  if echo $target | grep -q '.*\.sh$' || [ -d $target ] || [ "${target##*/}" = "kbs-sleep" ]; then perms=0755; fi
-  chmod $perms $target
-  chown $owner:$owner $target
-  chcon u:object_r:system_file:s0 $target 2>/dev/null || :
-}
-
+# Batched, since spawning several processes per file takes ages on slow devices.
+# Symlinks are skipped: busybox applets link to the root solution's own binary.
 set_perms_recursive() {
   local owner=${2-0}
-  local target=
-  find $1 2>/dev/null | while read target; do set_perms $target $owner; done
+  find $1 -type d -exec chmod 0755 {} +
+  find $1 -type f \( -name '*.sh' -o -name kbs-sleep \) -exec chmod 0755 {} +
+  find $1 -type f ! -name '*.sh' ! -name kbs-sleep -exec chmod 0644 {} +
+  find $1 \( -type d -o -type f \) -exec chown $owner:$owner {} +
+  find $1 \( -type d -o -type f \) -exec chcon u:object_r:system_file:s0 {} + 2>/dev/null || :
 }
 
 set -eu

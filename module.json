@@ -2,10 +2,10 @@
     "busybox": "https://github.com/Magisk-Modules-Repo/busybox-ndk",
     "changelog": "https://raw.githubusercontent.com/ElDavoo/KeyboxScavenger/dev/changelog.md",
     "curl": "https://github.com/Zackptg5/Cross-Compiled-Binaries-Android/tree/master/curl",
-    "onlineInstaller": "https://github.com/ElDavoo/KeyboxScavenger/releases/download/v2026.12.24/install-online.sh",
-    "tgz": "https://github.com/ElDavoo/KeyboxScavenger/releases/download/v2026.12.24/kbs_v2026.12.24_202612240.tgz",
-    "tgzInstaller": "https://github.com/ElDavoo/KeyboxScavenger/releases/download/v2026.12.24/install-tarball.sh",
-    "version": "v2026.12.24",
-    "versionCode": 202612240,
-    "zipUrl": "https://github.com/ElDavoo/KeyboxScavenger/releases/download/v2026.12.24/kbs_v2026.12.24_202612240.zip"
+    "onlineInstaller": "https://github.com/ElDavoo/KeyboxScavenger/releases/download/v2026.12.25/install-online.sh",
+    "tgz": "https://github.com/ElDavoo/KeyboxScavenger/releases/download/v2026.12.25/kbs_v2026.12.25_202612250.tgz",
+    "tgzInstaller": "https://github.com/ElDavoo/KeyboxScavenger/releases/download/v2026.12.25/install-tarball.sh",
+    "version": "v2026.12.25",
+    "versionCode": 202612250,
+    "zipUrl": "https://github.com/ElDavoo/KeyboxScavenger/releases/download/v2026.12.25/kbs_v2026.12.25_202612250.zip"
 }

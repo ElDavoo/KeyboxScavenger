@@ -1,3 +1,10 @@
+v2026.12.25 202612250
+
+- Set file permissions in batches instead of one file at a time, which took about 40 seconds on slow devices.
+- Leave Magisk's own busybox alone: it was temporarily made non-executable during every install.
+- Fix `kbsd` exiting right after start with Magisk's busybox, so keyboxes were never updated.
+- Strip debug data from the bundled `kbs-sleep` binaries (6-8 MB each before), making the module much smaller and quicker to install.
+
 v2026.12.24 202612240
 
 - Speed up upgrades and daemon restarts: stopping `kbsd` and `pifd` no longer waits out a 10-second timeout for each daemon, and no longer leaves orphaned `kbs-sleep` processes behind.
