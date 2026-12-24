@@ -83,6 +83,8 @@ mkdir -p $TMPDIR
 (flock -n 0 || {
   read pid
   kill $pid
+  # the shell defers SIGTERM until its foreground sleep returns; end that sleep only
+  pkill -P $pid sleep >/dev/null
   boottime_wait_flock_fd 0 10 || :
   kill -KILL $pid >/dev/null 2>&1
   flock 0
@@ -93,6 +95,8 @@ mkdir -p $pifTMPDIR
 (flock -n 0 || {
   read pid
   kill $pid
+  # the shell defers SIGTERM until its foreground sleep returns; end that sleep only
+  pkill -P $pid sleep >/dev/null
   boottime_wait_flock_fd 0 10 || :
   kill -KILL $pid >/dev/null 2>&1
   flock 0

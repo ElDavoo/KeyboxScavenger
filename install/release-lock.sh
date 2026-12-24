@@ -32,6 +32,8 @@ set +euo sh || :
 if ! flock -n 0; then
   read pid
   kill $pid >/dev/null
+  # the shell defers SIGTERM until its foreground sleep returns; end that sleep only
+  pkill -P $pid sleep >/dev/null
   boottime_wait_flock_fd 0 10 || :
   kill -KILL $pid >/dev/null
   flock 0

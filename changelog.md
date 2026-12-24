@@ -1,3 +1,7 @@
+v2026.12.24 202612240
+
+- Speed up upgrades and daemon restarts: stopping `kbsd` and `pifd` no longer waits out a 10-second timeout for each daemon, and no longer leaves orphaned `kbs-sleep` processes behind.
+
 v2026.12.22 202612220
 
 - Add OhMyKeymint/RKP support: automatically deploy downloaded keyboxes to `/data/misc/keystore/omk/keybox.xml` (and the OhMyKeymint module copy) with correct `keystore:keystore` ownership, `0600` mode and SELinux context, then trigger `/data/adb/omk/restart.keymint`.

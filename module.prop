@@ -1,8 +1,8 @@
 id=kbs
 domain=eldavoo
 name=Keybox Scavenger
-version=v2026.12.22
-versionCode=202612220
+version=v2026.12.24
+versionCode=202612240
 author=ElDavoo
 description=Automatically downloads and validates RKP keyboxes for OhMyKeymint/TrickyStore and refreshes/syncs Play Integrity fingerprints.
 updateJson=https://raw.githubusercontent.com/ElDavoo/KeyboxScavenger/dev/module.json
